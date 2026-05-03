@@ -44,7 +44,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var prefManager: PreferenceManager
     private lateinit var tvStatus: TextView
-    private lateinit var layoutStatus: LinearLayout
+    private lateinit var tvSerialNumber: TextView
+    private lateinit var layoutStatus: View
     private lateinit var btnConfig: View
 
     // --- VARIABEL PEMUTAR MEDIA ---
@@ -76,6 +77,7 @@ class MainActivity : AppCompatActivity() {
         // mesin API selalu menggunakan domain terakhir yang disimpan.
         com.example.madingdigital.api.ApiClient.updateBaseUrl(prefManager.hostUrl)
         tvStatus = findViewById(R.id.tvStatus)
+        tvSerialNumber = findViewById(R.id.tvSerialNumber)
         layoutStatus = findViewById(R.id.layoutStatus) // TAMBAHKAN INI
         btnConfig = findViewById(R.id.btnConfig)
 
@@ -95,6 +97,7 @@ class MainActivity : AppCompatActivity() {
         if (sn == null) {
             sn = prefManager.generateAndSaveSN()
         }
+        tvSerialNumber.text = "SN: $sn"
 
         startCheckingDevice(sn)
     }
@@ -102,37 +105,37 @@ class MainActivity : AppCompatActivity() {
 
     private fun showConfigDialog() {
         val context = this
-        val builder = AlertDialog.Builder(context)
-        builder.setTitle("Konfigurasi Host")
+        val builder = AlertDialog.Builder(context, android.R.style.Theme_DeviceDefault_Light_Dialog_Alert) // Tema terang yang lebih bersih
+        builder.setTitle("⚙️ Konfigurasi Host")
 
-        // Buat input teks secara programmatically
         val input = EditText(context)
         input.hint = "https://domain.id/"
-        input.setText(prefManager.hostUrl) // Ambil URL yang sedang aktif
+        input.setText(prefManager.hostUrl)
+        input.setSingleLine()
+        // --- MENGUBAH WARNA TEKS MENJADI HITAM ---
+        input.setTextColor(android.graphics.Color.BLACK)
+        // Mengubah warna hint (petunjuk teks) menjadi abu-abu gelap
+        input.setHintTextColor(android.graphics.Color.DKGRAY)
+        input.backgroundTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.GRAY)
 
-        val lp = LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT,
-            LinearLayout.LayoutParams.MATCH_PARENT
-        )
-        input.layoutParams = lp
-
+        // Membuat container agar input text punya jarak/margin yang bagus
         val container = LinearLayout(context)
-        container.setPadding(50, 20, 50, 0)
+        val params = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        params.setMargins(60, 20, 60, 0)
+        input.layoutParams = params
         container.addView(input)
+
         builder.setView(container)
 
         builder.setPositiveButton("Simpan") { dialog, _ ->
             val newHost = input.text.toString().trim()
             if (newHost.isNotEmpty()) {
-                // 1. Simpan ke Preference
                 prefManager.hostUrl = if (newHost.endsWith("/")) newHost else "$newHost/"
-
-                // 2. Update BASE_URL di ApiClient agar koneksi langsung berubah
                 com.example.madingdigital.api.ApiClient.updateBaseUrl(prefManager.hostUrl)
-
-                Toast.makeText(context, "Host diperbarui! Me-restart pengecekan...", Toast.LENGTH_LONG).show()
-
-                // 3. Restart Activity agar koneksi baru langsung dipakai
+                Toast.makeText(context, "Host diperbarui! Me-restart...", Toast.LENGTH_SHORT).show()
                 recreate()
             }
             dialog.dismiss()
@@ -141,16 +144,14 @@ class MainActivity : AppCompatActivity() {
         builder.setNegativeButton("Batal") { dialog, _ -> dialog.cancel() }
         builder.show()
     }
-
-
     private fun startCheckingDevice(serialNumber: String) {
         lifecycleScope.launch {
             var isRegistered = false
 
             while (!isRegistered) {
                 try {
-                    tvStatus.text = "Memeriksa Serial Number:\n$serialNumber\n\nMenunggu koneksi server..."
-
+//                    tvStatus.text = "Memeriksa Serial Number:\n$serialNumber\n\nMenunggu Koneksi Server..."
+                    tvStatus.text = "Menunggu Koneksi Server..."
                     val response = ApiClient.instance.checkDevice(serialNumber)
                     // --- UBAH BARIS LOG INI ---
                     Log.d("MadingAPI", "Mencoba nembak URL: ${response.raw().request().url()}")
@@ -166,14 +167,14 @@ class MainActivity : AppCompatActivity() {
                             delay(2000)
                             startSyncProcess(serialNumber)
                         } else {
-                            tvStatus.text = "Serial Number:\n$serialNumber\n\nStatus: ${checkData.message}"
+                            tvStatus.text = "Status: ${checkData.message}"
                         }
                     } else {
-                        tvStatus.text = "Serial Number:\n$serialNumber\n\nGagal terhubung ke server (Error Code: ${response.code()})"
+                        tvStatus.text = "Gagal Terhubung Ke Server (Error Code: ${response.code()})"
                     }
                 } catch (e: Exception) {
                     Log.e("MadingAPI", "Error: ${e.message}")
-                    tvStatus.text = "Serial Number:\n$serialNumber\n\nKoneksi terputus. Mencoba lagi..."
+                    tvStatus.text = "Koneksi Terputus. Mencoba Lagi..."
                 }
 
                 if (!isRegistered) {
@@ -186,7 +187,7 @@ class MainActivity : AppCompatActivity() {
     private fun startSyncProcess(serialNumber: String) {
         lifecycleScope.launch {
             try {
-                tvStatus.text = "Memulai Sinkronisasi Data untuk SN:\n$serialNumber..."
+                tvStatus.text = "Memulai Sinkronisasi Data..."
 
                 // Ambil versi terakhir yang tersimpan di HP (Kosong jika baru pertama kali)
                 val currentVersion = prefManager.currentVersion
@@ -466,7 +467,14 @@ class MainActivity : AppCompatActivity() {
             currentItemIndex = 0
 
             // Sembunyikan teks loading
-            layoutStatus.visibility = View.GONE
+            layoutStatus.animate()
+                .alpha(0f)
+                .setDuration(500)
+                .withEndAction {
+                    layoutStatus.visibility = View.GONE
+                    layoutStatus.alpha = 1f // Kembalikan alpha untuk penggunaan berikutnya
+                }
+                .start()
 
             // Mulai putar item pertama
             playCurrentItem(syncData)
