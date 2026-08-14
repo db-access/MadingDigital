@@ -7,7 +7,7 @@ class PreferenceManager(context: Context) {
     private val prefs: SharedPreferences = context.getSharedPreferences("MadingPrefs", Context.MODE_PRIVATE)
 
     var hostUrl: String
-        get() = prefs.getString("HOST_URL", "https://digisign.walibarokah.id/")!!
+        get() = prefs.getString("HOST_URL", "https://mading.walibarokah.id/")!!
         set(value) = prefs.edit().putString("HOST_URL", value).apply()
 
     var serialNumber: String?

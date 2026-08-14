@@ -38,6 +38,12 @@ import java.util.Collections
 import androidx.appcompat.app.AlertDialog
 import android.widget.EditText
 import android.widget.LinearLayout
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
 
 @SuppressLint("SetTextI18n") // Baris ini berfungsi untuk membungkam peringatan tentang teks/string
 class MainActivity : AppCompatActivity() {
@@ -170,7 +176,7 @@ class MainActivity : AppCompatActivity() {
                             tvStatus.text = "Status: ${checkData.message}"
                         }
                     } else {
-                        tvStatus.text = "Gagal Terhubung Ke Server (Error Code: ${response.code()})"
+                        tvStatus.text = "Perangkat Belum Terdaftar"
                     }
                 } catch (e: Exception) {
                     Log.e("MadingAPI", "Error: ${e.message}")
@@ -407,6 +413,21 @@ class MainActivity : AppCompatActivity() {
     // --- FUNGSI PEMBANTU: Download File Sederhana ---
     private fun downloadFile(fileUrl: String, destination: File): Boolean {
         return try {
+            // --- 1. TAMBAHKAN BLOK INI UNTUK BYPASS SSL SAAT DOWNLOAD ---
+            val trustAllCerts = arrayOf<TrustManager>(object : X509TrustManager {
+                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+                override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+            })
+            val sslContext = SSLContext.getInstance("SSL")
+            sslContext.init(null, trustAllCerts, SecureRandom())
+
+            // Paksa semua koneksi bawaan Android untuk menerima SSL ini
+            HttpsURLConnection.setDefaultSSLSocketFactory(sslContext.socketFactory)
+            HttpsURLConnection.setDefaultHostnameVerifier { _, _ -> true }
+            // -------------------------------------------------------------
+
+            // 2. Lanjut proses download seperti biasa
             val url = URL(fileUrl)
             val connection = url.openConnection() as HttpURLConnection
             connection.requestMethod = "GET"
@@ -425,12 +446,10 @@ class MainActivity : AppCompatActivity() {
             }
         } catch (e: Exception) {
             Log.e("MadingAPI", "Error Download: ${e.message}")
-            // Hapus file jika download putus di tengah jalan agar tidak corrupt
             if (destination.exists()) destination.delete()
             false
         }
     }
-
     private fun cleanupOldAssets(syncData: com.example.madingdigital.data.SyncResponse) {
         val assetsDir = File(filesDir, "mading_assets")
         if (!assetsDir.exists()) return
